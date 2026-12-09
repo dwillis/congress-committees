@@ -6,29 +6,98 @@
   <title>Turnover Dashboard - Congress Committees</title>
   <link rel="stylesheet" href="site.css">
   <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
-    .tiles { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 2rem; }
-    .tile {
-      flex: 1; min-width: 180px; background: white; border: 1px solid var(--border);
-      border-radius: 4px; padding: 1rem; text-align: center;
+    /* Chart roles. Additions/removals use blue/orange rather than the site's
+       green/red badges: green/red is nearly indistinguishable for red-green
+       colorblind readers (validated: deutan ΔE 1.4 vs 26.6 for blue/orange). */
+    .viz-root {
+      --surface: #ffffff;
+      --ink: #191919;
+      --ink-2: #666666;
+      --grid: #e7e7e7;
+      --axis: #c2c2c2;
+      --adds: #257de0;
+      --removals: #f47230;
+      --dem: #2255a4;
+      --rep: #a42222;
+      --highlight: #257de0;
+      --median: #666666;
+      --context: #d0d0d0;
+      --heat-0: #f2f2f2;
+      --heat-1: #cce3fd;
+      --heat-2: #84b9f3;
+      --heat-3: #338ced;
+      --heat-4: #1b64be;
+      --heat-5: #0e3d7e;
     }
-    .tile .value {
-      font-family: "Libre Baskerville", "Georgia", serif; font-size: 1.6rem;
-      font-weight: 700; color: var(--navy);
-    }
-    .tile .label { font-size: 0.78rem; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.2rem; }
-    .tile .sub { font-size: 0.85rem; color: #555; margin-top: 0.3rem; }
 
-    .chart-card {
-      background: white; border: 1px solid var(--border); border-radius: 4px;
-      padding: 1rem; margin-bottom: 1.5rem;
+    .filter-row { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-end;
+      margin-bottom: 1.2rem; }
+    .filter-row label { display: block; font-size: 0.72rem; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #888; margin-bottom: 0.2rem; }
+    .filter-row select { width: auto; min-width: 9rem; font-size: 0.9rem; }
+    .filter-row .note { font-size: 0.85rem; color: var(--ink-2); flex-basis: 100%; }
+
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.8rem; margin-bottom: 1.5rem; }
+    .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0.9rem 1rem; }
+    .tile .label { font-size: 0.85rem; color: var(--ink-2); }
+    .tile .value { font-size: 1.9rem; font-weight: 600; color: var(--ink); line-height: 1.2; margin-top: 0.15rem; }
+    .tile .value.text { font-size: 1.1rem; line-height: 1.35; }
+    .tile .sub { font-size: 0.82rem; color: var(--ink-2); margin-top: 0.25rem; }
+    .tile.lead { border-top: 3px solid var(--gold); }
+
+    .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+      padding: 1rem 1rem 0.6rem; margin-bottom: 1.5rem; }
+    .chart-card h3 { font-family: "Libre Baskerville", Georgia, serif; font-size: 1.1rem;
+      color: var(--navy); margin-bottom: 0.2rem; }
+    .chart-card .subtitle { font-size: 0.88rem; color: var(--ink-2); margin-bottom: 0.6rem; }
+    .chart { position: relative; width: 100%; }
+    .chart svg { display: block; overflow: visible; }
+    .chart text { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .chart text.end-label { font-size: 12px; fill: var(--ink); font-weight: 600; font-variant-numeric: normal; }
+    .chart text.end-label.muted { fill: var(--ink-2); font-weight: 400; }
+    .chart .hit { fill: transparent; cursor: default; outline: none; }
+    .chart .col.dim { opacity: 0.45; }
+    .chart .crosshair { stroke: var(--axis); stroke-width: 1; }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--ink-2);
+      margin-bottom: 0.4rem; }
+    .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+    .legend i.line { height: 2px; width: 16px; border-radius: 1px; }
+
+    .tooltip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface);
+      border: 1px solid rgba(11,11,11,0.12); border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      padding: 0.45rem 0.6rem; font-size: 0.8rem; color: var(--ink); min-width: 140px; display: none; }
+    .tooltip .t-title { color: var(--ink-2); margin-bottom: 0.2rem; }
+    .tooltip .t-row { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+    .tooltip .t-row b { font-weight: 600; min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+    .tooltip .t-row i { display: inline-block; width: 12px; height: 2px; border-radius: 1px; }
+    .tooltip .t-row span { color: var(--ink-2); }
+
+    .heatmap-wrap { overflow-x: auto; }
+    table.heatmap { border-collapse: separate; border-spacing: 2px; font-size: 0.8rem; width: auto; }
+    table.heatmap th { font-weight: 400; color: var(--ink-2); padding: 0 0.3rem; border: none;
+      text-transform: none; letter-spacing: 0; font-size: 0.75rem; white-space: nowrap; }
+    table.heatmap th.row { text-align: right; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+    table.heatmap td { width: 30px; min-width: 22px; height: 20px; padding: 0; border: none; border-radius: 3px; }
+    table.heatmap td.na { background: transparent; }
+    table.heatmap td:hover { outline: 2px solid var(--ink); outline-offset: -1px; }
+
+    details.table-view { margin: 0.4rem 0 0.2rem; font-size: 0.85rem; border: none; background: none; }
+    details.table-view > summary { padding: 0.3rem 0; color: var(--navy-light); display: inline-flex; }
+    details.table-view > summary:hover { background: none; text-decoration: underline; }
+    details.table-view > :not(summary) { padding: 0; }
+    details.table-view .scroll { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+    details.table-view table { font-size: 0.82rem; }
+    details.table-view td, details.table-view th { white-space: nowrap; }
+
+    @media (max-width: 600px) {
+      .filter-row select { min-width: 7rem; }
+      .tile .value { font-size: 1.6rem; }
+      table.heatmap th.row { max-width: 9rem; }
     }
-    .chart-card h3 {
-      font-family: "Libre Baskerville", "Georgia", serif; font-size: 1.1rem;
-      color: var(--navy); margin-bottom: 0.8rem;
-    }
-    .chart-card canvas { max-height: 340px; }
   </style>
 </head>
 <body>
@@ -43,30 +112,68 @@
     <a href="members.html">Members</a>
     <a href="dashboard.html" class="active">Dashboard</a>
   </nav>
-  <main class="wide">
+  <main class="wide viz-root">
     <h2>Turnover Dashboard</h2>
-    <p class="intro">A quick look at committee turnover across the archive: how additions and
-      resignations break down by Congress, which committees see the most departures, and how
-      resignation activity has moved over the calendar years.</p>
+    <p class="intro">Every Congress opens with large slates of committee assignments. The
+      changes that come after -- members added to fill vacancies, members leaving
+      committees -- are the real turnover. These charts set the opening assignments
+      (made by resolution in a Congress's first two months) aside and track everything after.</p>
 
-    <div class="tiles" id="tiles">
-      <div class="tile"><div class="value">&hellip;</div><div class="label">Loading</div></div>
-    </div>
+    <form class="filter-row" id="filters" onsubmit="return false">
+      <div>
+        <label for="f-ch">Chamber</label>
+        <select id="f-ch" name="ch">
+          <option value="H">House</option><option value="S">Senate</option><option value="B">Both</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-from">From</label>
+        <select id="f-from" name="from"></select>
+      </div>
+      <div>
+        <label for="f-to">To</label>
+        <select id="f-to" name="to"></select>
+      </div>
+      <p class="note" id="filter-note"></p>
+    </form>
 
-    <div class="chart-card">
-      <h3>Additions vs. Removals per Congress</h3>
-      <canvas id="chart-congress"></canvas>
-    </div>
+    <div class="tiles" id="tiles"><div class="tile"><div class="label">Loading data&hellip;</div></div></div>
 
-    <div class="chart-card">
-      <h3>Most Removals, by Committee (all-time)</h3>
-      <canvas id="chart-committees"></canvas>
-    </div>
+    <section class="chart-card">
+      <h3 id="pace-title">Pace of turnover</h3>
+      <p class="subtitle" id="pace-sub"></p>
+      <div class="legend" id="pace-legend"></div>
+      <div class="chart" id="pace-chart"></div>
+      <details class="table-view"><summary>Show table</summary><div class="scroll" id="pace-table"></div></details>
+    </section>
 
-    <div class="chart-card">
-      <h3>Removals per Calendar Year</h3>
-      <canvas id="chart-years"></canvas>
-    </div>
+    <section class="chart-card">
+      <h3>Changes after organizing, by Congress</h3>
+      <p class="subtitle" id="congress-sub"></p>
+      <div class="legend" id="congress-legend"></div>
+      <div class="chart" id="congress-chart"></div>
+      <details class="table-view"><summary>Show table</summary><div class="scroll" id="congress-table"></div></details>
+    </section>
+
+    <section class="chart-card">
+      <h3>Committee departures by party</h3>
+      <p class="subtitle" id="party-sub"></p>
+      <div class="legend" id="party-legend"></div>
+      <div class="chart" id="party-chart"></div>
+      <details class="table-view"><summary>Show table</summary><div class="scroll" id="party-table"></div></details>
+    </section>
+
+    <section class="chart-card">
+      <h3>Turnover by committee</h3>
+      <p class="subtitle">Changes after organizing as a share of each committee's opening
+        assignments. Darker cells mean more churn relative to the committee's size.
+        Committees with fewer than five opening assignments are left out.</p>
+      <div class="legend" id="heat-legend"></div>
+      <div class="heatmap-wrap" id="heatmap"></div>
+      <details class="table-view"><summary>Show table</summary><div class="scroll" id="heat-table"></div></details>
+    </section>
+
+    <div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
   </main>
   <footer>
     Created by <a href="mailto:dpwillis@umd.edu">Derek Willis</a>.
@@ -74,133 +181,519 @@
   </footer>
 
   <script>
+    // ---------------------------------------------------------------- helpers
     function ordinal(n) {
       const suffix = (11 <= (n % 100) && (n % 100) <= 13) ? "th"
         : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th");
       return `${n}${suffix}`;
     }
+    const css = name => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
+    const NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs, parent) {
+      const n = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+      if (parent) parent.append(n);
+      return n;
+    }
+    function svgText(parent, x, y, text, attrs) {
+      const t = svgEl("text", {x, y, ...attrs}, parent);
+      t.textContent = text;
+      return t;
+    }
+    function niceTicks(max, count) {
+      if (max <= 0) return [0, 1];
+      const raw = max / (count || 4);
+      const mag = 10 ** Math.floor(Math.log10(raw));
+      const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+      const ticks = [];
+      for (let v = 0; ; v += step) { ticks.push(+v.toFixed(6)); if (v >= max) break; }
+      return ticks;
+    }
+    // Column with 4px rounded data-end, square at the baseline.
+    function topRounded(x, y, w, h, r) {
+      r = Math.max(0, Math.min(r, h, w / 2));
+      return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+    }
+    const median = arr => {
+      if (!arr.length) return null;
+      const s = [...arr].sort((a, b) => a - b), m = s.length >> 1;
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    };
+    const fmt = n => (n == null ? "–" : (Math.round(n * 10) / 10).toLocaleString());
+    const MONTHS = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+    const monthLabel = (congress, m) => {
+      const start = 1789 + (congress - 1) * 2;
+      return `${MONTHS[(m - 1) % 12]} ${start + Math.floor((m - 1) / 12)}`;
+    };
 
-    const NAVY = "#1a2744";
-    const GOLD = "#c5a44e";
-    const GREEN = "#2f7a3d";
-    const RED = "#a33a3a";
+    // --------------------------------------------------------------- tooltip
+    const tip = document.getElementById("tooltip");
+    function showTip(evt, title, rows) {
+      tip.replaceChildren();
+      const t = document.createElement("div");
+      t.className = "t-title"; t.textContent = title; tip.append(t);
+      for (const r of rows) {
+        const row = document.createElement("div"); row.className = "t-row";
+        const key = document.createElement("i"); key.style.background = r.color || "transparent";
+        const val = document.createElement("b"); val.textContent = r.value;
+        const lab = document.createElement("span"); lab.textContent = r.label;
+        row.append(key, val, lab); tip.append(row);
+      }
+      tip.style.display = "block";
+      let x, y;
+      if (evt && evt.clientX != null && evt.type.startsWith("pointer")) { x = evt.clientX; y = evt.clientY; }
+      else { const b = evt.target.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      const left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14));
+      const top = y - h - 12 < 8 ? y + 16 : y - h - 12;
+      tip.style.left = left + "px"; tip.style.top = top + "px";
+    }
+    const hideTip = () => { tip.style.display = "none"; };
+
+    function legend(host, items) {
+      host.replaceChildren();
+      for (const it of items) {
+        const s = document.createElement("span");
+        const i = document.createElement("i");
+        if (it.line) i.className = "line";
+        i.style.background = it.color;
+        s.append(i, document.createTextNode(it.label));
+        host.append(s);
+      }
+    }
+    function table(host, headers, rows) {
+      const tbl = document.createElement("table");
+      const thead = tbl.createTHead().insertRow();
+      headers.forEach((h, i) => {
+        const th = document.createElement("th"); th.textContent = h;
+        if (i) th.className = "num"; thead.append(th);
+      });
+      const tb = tbl.createTBody();
+      for (const r of rows) {
+        const tr = tb.insertRow();
+        r.forEach((v, i) => { const td = tr.insertCell(); td.textContent = v; if (i) td.className = "num"; });
+      }
+      host.replaceChildren(tbl);
+    }
+
+    // ------------------------------------------------------------ column chart
+    // series: [{name, color, values[]}]; stacked or grouped. One hit target per
+    // category (the whole band), one tooltip listing every series.
+    function columnChart(host, {cats, catLabels, series, stacked, height, tipTitle, tipExtra, endLabel}) {
+      host.replaceChildren();
+      const W = host.clientWidth, H = height || 260;
+      const M = {top: 22, right: 8, bottom: 26, left: 36};
+      const pw = W - M.left - M.right, ph = H - M.top - M.bottom;
+      const totals = cats.map((_, i) => stacked
+        ? series.reduce((s, se) => s + se.values[i], 0)
+        : Math.max(...series.map(se => se.values[i])));
+      const ticks = niceTicks(Math.max(1, ...totals), 4);
+      const ymax = ticks[ticks.length - 1];
+      const y = v => M.top + ph - (v / ymax) * ph;
+      const band = pw / cats.length;
+      const svg = svgEl("svg", {width: W, height: H, role: "img"}, host);
+      for (const t of ticks) {
+        svgEl("line", {x1: M.left, x2: W - M.right, y1: y(t), y2: y(t), stroke: t ? css("--grid") : css("--axis")}, svg);
+        svgText(svg, M.left - 6, y(t) + 4, t.toLocaleString(), {"text-anchor": "end"});
+      }
+      const every = Math.ceil(44 / band);  // a label like "104th" needs ~40px
+      cats.forEach((c, i) => {
+        const g = svgEl("g", {class: "col"}, svg);
+        const cx = M.left + band * i + band / 2;
+        if (stacked) {
+          const bw = Math.min(24, band * 0.62);
+          let cum = 0, drawn = 0;
+          const nonzero = series.map((se, si) => se.values[i] > 0 ? si : -1).filter(si => si >= 0);
+          const topIdx = nonzero[nonzero.length - 1];
+          series.forEach((se, si) => {
+            const v = se.values[i];
+            if (!v) return;
+            const y0 = y(cum), y1 = y(cum + v);
+            const bottom = drawn ? y0 - 2 : y0;  // 2px surface gap between segments
+            const h = Math.max(0, bottom - y1);
+            if (h > 0) svgEl("path", {d: si === topIdx ? topRounded(cx - bw / 2, y1, bw, h, 4) : `M${cx - bw / 2},${y1}h${bw}v${h}h${-bw}Z`, fill: se.color}, g);
+            cum += v; drawn++;
+          });
+        } else {
+          const n = series.length;
+          const bw = Math.min(24, (band * 0.72 - 2 * (n - 1)) / n);
+          const gx = cx - (bw * n + 2 * (n - 1)) / 2;
+          series.forEach((se, si) => {
+            const v = se.values[i];
+            if (!v) return;
+            svgEl("path", {d: topRounded(gx + si * (bw + 2), y(v), bw, y(0) - y(v), 4), fill: se.color}, g);
+          });
+        }
+        if ((i % every === 0 && cats.length - 1 - i >= every) || i === cats.length - 1) {
+          svgText(svg, cx, H - 8, catLabels[i], {"text-anchor": "middle"});
+        }
+        if (endLabel && endLabel(i)) {
+          svgText(svg, cx, y(totals[i]) - 6, endLabel(i), {"text-anchor": "middle", class: "end-label"});
+        }
+        const hit = svgEl("rect", {x: M.left + band * i, y: M.top, width: band, height: ph, class: "hit", tabindex: 0,
+          "aria-label": `${tipTitle(i)}: ` + series.map(se => `${se.name} ${se.values[i]}`).join(", ")}, svg);
+        const on = evt => {
+          svg.querySelectorAll(".col").forEach((el, j) => el.classList.toggle("dim", j !== i));
+          const rows = series.map(se => ({color: se.color, value: se.values[i].toLocaleString(), label: se.name}));
+          showTip(evt, tipTitle(i), rows.concat(tipExtra ? tipExtra(i) : []));
+        };
+        const off = () => { svg.querySelectorAll(".col").forEach(el => el.classList.remove("dim")); hideTip(); };
+        hit.addEventListener("pointermove", on); hit.addEventListener("focus", on);
+        hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+      });
+    }
+
+    // ------------------------------------------------------------- pace chart
+    // Cumulative changes after organizing, by month of the Congress (1-24).
+    // Earlier Congresses are thin gray context; the median and the newest
+    // Congress carry the story. Crosshair snaps to the nearest month.
+    function paceChart(host, {context, med, current, currentLabel, currentMonth}) {
+      host.replaceChildren();
+      const W = host.clientWidth, H = 300;
+      const M = {top: 16, right: W < 500 ? 70 : 96, bottom: 30, left: 36};
+      const pw = W - M.left - M.right, ph = H - M.top - M.bottom;
+      const all = context.flatMap(c => c.values).concat(med.filter(v => v != null), current ? current.slice(0, currentMonth + 1) : []);
+      const ticks = niceTicks(Math.max(1, ...all), 4);
+      const ymax = ticks[ticks.length - 1];
+      const x = m => M.left + (m / 24) * pw;
+      const y = v => M.top + ph - (v / ymax) * ph;
+      const svg = svgEl("svg", {width: W, height: H, role: "img",
+        "aria-label": "Cumulative changes after organizing by month of the Congress"}, host);
+      for (const t of ticks) {
+        svgEl("line", {x1: M.left, x2: M.left + pw, y1: y(t), y2: y(t), stroke: t ? css("--grid") : css("--axis")}, svg);
+        svgText(svg, M.left - 6, y(t) + 4, t.toLocaleString(), {"text-anchor": "end"});
+      }
+      for (const m of (pw < 380 ? [0, 12, 24] : [0, 6, 12, 18, 24])) {
+        svgText(svg, x(m), H - 12, m === 0 ? "Start" : `Month ${m}`, {"text-anchor": m === 0 ? "start" : m === 24 ? "end" : "middle"});
+      }
+      const path = (vals, upto) => vals.slice(0, upto + 1).map((v, m) => `${m ? "L" : "M"}${x(m)},${y(v)}`).join("");
+      for (const c of context) {
+        svgEl("path", {d: path(c.values, 24), fill: "none", stroke: css("--context"), "stroke-width": 1.25,
+          "stroke-linejoin": "round"}, svg);
+      }
+      const medVals = med.map(v => v ?? 0);
+      if (context.length >= 2) {
+        svgEl("path", {d: path(medVals, 24), fill: "none", stroke: css("--median"), "stroke-width": 2,
+          "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+      }
+      // End labels: newest Congress and median, nudged apart only if they collide.
+      const labels = [];
+      if (context.length >= 2) labels.push({y: y(medVals[24]), text: `Median ${fmt(medVals[24])}`, cls: "end-label muted", x: x(24) + 6});
+      if (current) {
+        const cv = current[currentMonth];
+        svgEl("path", {d: path(current, currentMonth), fill: "none", stroke: css("--highlight"), "stroke-width": 2,
+          "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+        svgEl("circle", {cx: x(currentMonth), cy: y(cv), r: 4.5, fill: css("--highlight"), stroke: css("--surface"), "stroke-width": 2}, svg);
+        labels.push({y: y(cv), text: `${currentLabel} ${cv}`, cls: "end-label",
+          x: x(currentMonth) + 8, anchor: currentMonth < 24 ? "start" : "start"});
+      }
+      if (labels.length === 2 && Math.abs(labels[0].y - labels[1].y) < 14 && labels[1].x === labels[0].x + 2) {
+        const [a, b] = labels[0].y < labels[1].y ? labels : [labels[1], labels[0]];
+        a.y -= 7; b.y += 7;
+      }
+      for (const l of labels) svgText(svg, l.x, l.y + 4, l.text, {class: l.cls});
+
+      // Crosshair + one tooltip listing the series that matter at that month.
+      const cross = svgEl("line", {y1: M.top, y2: M.top + ph, class: "crosshair", visibility: "hidden"}, svg);
+      const hit = svgEl("rect", {x: M.left, y: M.top, width: pw, height: ph, class: "hit", tabindex: 0,
+        "aria-label": "Pace chart. Use left and right arrow keys to step through months."}, svg);
+      let cur = currentMonth ?? 24;
+      const show = (m, evt) => {
+        cur = m;
+        cross.setAttribute("x1", x(m)); cross.setAttribute("x2", x(m)); cross.setAttribute("visibility", "visible");
+        const rows = [];
+        if (current && m <= currentMonth) rows.push({color: css("--highlight"), value: current[m].toLocaleString(), label: currentLabel});
+        if (context.length >= 2) rows.push({color: css("--median"), value: fmt(med[m]), label: "Median, earlier Congresses"});
+        if (context.length) {
+          const vals = context.map(c => c.values[m]);
+          rows.push({color: css("--context"), value: `${Math.min(...vals)}–${Math.max(...vals)}`, label: "Range, earlier Congresses"});
+        }
+        showTip(evt, m === 0 ? "Start of the Congress" : `End of month ${m}`, rows);
+      };
+      hit.addEventListener("pointermove", evt => {
+        const b = svg.getBoundingClientRect();
+        show(Math.max(0, Math.min(24, Math.round((evt.clientX - b.left - M.left) / pw * 24))), evt);
+      });
+      hit.addEventListener("focus", evt => show(cur, evt));
+      hit.addEventListener("keydown", evt => {
+        if (evt.key === "ArrowLeft" || evt.key === "ArrowRight") {
+          evt.preventDefault();
+          show(Math.max(0, Math.min(24, cur + (evt.key === "ArrowRight" ? 1 : -1))), {target: hit, type: "key"});
+        }
+      });
+      const off = () => { cross.setAttribute("visibility", "hidden"); hideTip(); };
+      hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+    }
+
+    // ---------------------------------------------------------------- state
+    let DATA = null;
+    const form = document.getElementById("filters");
+    const NEWEST_SENATE_START = 119;
 
     fetch("data/site_data.json")
       .then(r => r.json())
-      .then(buildDashboard)
+      .then(init)
       .catch(err => {
-        document.getElementById("tiles").innerHTML =
-          `<div class="tile"><div class="value">&mdash;</div><div class="label">Could not load data (${err})</div></div>`;
+        document.getElementById("tiles").innerHTML = "";
+        const t = document.createElement("div"); t.className = "tile";
+        t.textContent = `Could not load data (${err})`;
+        document.getElementById("tiles").append(t);
       });
 
-    function buildDashboard(data) {
-      const events = data.events;
-
-      // --- headline tiles ---
-      const congresses = [...new Set(events.map(e => e.c))];
-      const byCommitteeCount = {};
-      const byMemberCount = {};
-      for (const e of events) {
-        byCommitteeCount[e.k] = (byCommitteeCount[e.k] || 0) + 1;
-        if (e.b) byMemberCount[e.b] = (byMemberCount[e.b] || 0) + 1;
+    function init(data) {
+      DATA = data;
+      const congresses = [...new Set(data.events.map(e => e.c))].sort((a, b) => a - b);
+      DATA.congresses = congresses;
+      for (const id of ["f-from", "f-to"]) {
+        const sel = document.getElementById(id);
+        congresses.forEach(c => sel.append(new Option(`${ordinal(c)} Congress`, c)));
       }
-      const busiestKey = Object.entries(byCommitteeCount).sort((a, b) => b[1] - a[1])[0];
-      const busiestMember = Object.entries(byMemberCount).sort((a, b) => b[1] - a[1])[0];
+      // Removals (Congressional Record letters) are collected from the 104th on,
+      // so that's the default start: earlier Congresses would understate turnover.
+      const firstRemoval = Math.min(...data.events.filter(e => e.t === "r").map(e => e.c));
+      const params = new URLSearchParams(location.search);
+      form.elements.ch.value = params.get("ch") || "H";
+      form.elements.from.value = params.get("from") || firstRemoval;
+      form.elements.to.value = params.get("to") || congresses[congresses.length - 1];
+      DATA.firstRemoval = firstRemoval;
+      form.addEventListener("change", () => {
+        if (+form.elements.from.value > +form.elements.to.value) form.elements.to.value = form.elements.from.value;
+        const p = new URLSearchParams({ch: form.elements.ch.value, from: form.elements.from.value, to: form.elements.to.value});
+        history.replaceState(null, "", "?" + p);
+        render();
+      });
+      let raf = 0, lastW = 0;
+      new ResizeObserver(entries => {
+        const w = entries[0].contentRect.width;
+        if (Math.abs(w - lastW) < 2) return;
+        lastW = w;
+        cancelAnimationFrame(raf); raf = requestAnimationFrame(render);
+      }).observe(document.querySelector("main"));
+      render();
+    }
 
-      document.getElementById("tiles").innerHTML = `
-        <div class="tile">
-          <div class="value">${events.length.toLocaleString()}</div>
-          <div class="label">Total Events</div>
-        </div>
-        <div class="tile">
-          <div class="value">${congresses.length}</div>
-          <div class="label">Congresses</div>
-        </div>
-        <div class="tile">
-          <div class="value">${data.committees[busiestKey[0]].name}</div>
-          <div class="label">Busiest Committee</div>
-          <div class="sub">${busiestKey[1].toLocaleString()} events</div>
-        </div>
-        <div class="tile">
-          <div class="value">${busiestMember && data.members[busiestMember[0]] ? data.members[busiestMember[0]].name : "&mdash;"}</div>
-          <div class="label">Most-Moved Member</div>
-          <div class="sub">${busiestMember ? busiestMember[1] + " events" : ""}</div>
-        </div>
-      `;
+    function monthOf(e) {
+      const start = 1789 + (e.c - 1) * 2;
+      const m = (+e.d.slice(0, 4) - start) * 12 + +e.d.slice(5, 7);
+      return Math.max(1, Math.min(24, m));
+    }
 
-      // --- chart 1: additions vs removals per Congress ---
-      const congressNums = [...congresses].sort((a, b) => a - b);
-      const additionsByCongress = congressNums.map(c =>
-        events.filter(e => e.c === c && e.t === "a").length);
-      const removalsByCongress = congressNums.map(c =>
-        events.filter(e => e.c === c && e.t === "r").length);
+    function render() {
+      if (!DATA) return;
+      const ch = form.elements.ch.value;
+      const from = +form.elements.from.value, to = +form.elements.to.value;
+      const events = DATA.events.filter(e => (ch === "B" || e.h === ch) && e.c >= from && e.c <= to);
+      const cong = DATA.congresses.filter(c => c >= from && c <= to && events.some(e => e.c === c));
+      const latest = DATA.congresses[DATA.congresses.length - 1];
 
-      new Chart(document.getElementById("chart-congress"), {
-        type: "bar",
-        data: {
-          labels: congressNums.map(c => ordinal(c)),
-          datasets: [
-            { label: "Additions", data: additionsByCongress, backgroundColor: GREEN },
-            { label: "Removals", data: removalsByCongress, backgroundColor: RED },
+      const notes = [];
+      if (ch !== "H") notes.push(`Senate data starts with the ${ordinal(NEWEST_SENATE_START)} Congress.`);
+      if (from < DATA.firstRemoval) notes.push(`Committee departures are tracked from the ${ordinal(DATA.firstRemoval)} Congress on, so earlier Congresses show additions only.`);
+      document.getElementById("filter-note").textContent = notes.join(" ");
+
+      if (!cong.length) {
+        document.getElementById("tiles").innerHTML = '<div class="tile"><div class="label">No data for this selection.</div></div>';
+        for (const id of ["pace-chart", "congress-chart", "party-chart", "heatmap", "pace-table", "congress-table", "party-table", "heat-table"]) document.getElementById(id).replaceChildren();
+        return;
+      }
+
+      // Per-Congress tallies.
+      const per = new Map(cong.map(c => [c, {open: 0, adds: 0, rems: 0, D: 0, R: 0, other: 0, byMonth: Array(25).fill(0)}]));
+      for (const e of events) {
+        const p = per.get(e.c); if (!p) continue;
+        if (e.o) { if (e.t === "a") p.open++; continue; }
+        if (e.t === "a") p.adds++; else {
+          p.rems++;
+          const party = (DATA.members[e.b] || {}).party;
+          if (party === "Democrat") p.D++; else if (party === "Republican") p.R++; else p.other++;
+        }
+        if (e.d) p.byMonth[monthOf(e)]++;
+      }
+      for (const p of per.values()) {
+        p.cum = []; let s = 0;
+        for (let m = 0; m <= 24; m++) { s += p.byMonth[m]; p.cum.push(s); }
+      }
+
+      // The newest Congress in range; if it's the current one, it's only part-way through.
+      const newest = cong[cong.length - 1];
+      let currentMonth = 24;
+      if (newest === latest) {
+        const now = new Date(), start = 1789 + (newest - 1) * 2;
+        currentMonth = Math.max(1, Math.min(24, (now.getFullYear() - start) * 12 + now.getMonth() + 1));
+      }
+      const earlier = cong.filter(c => c !== newest);
+      const med = Array.from({length: 25}, (_, m) => median(earlier.map(c => per.get(c).cum[m])));
+      const P = per.get(newest);
+      const later = P.cum[currentMonth];
+      const partial = currentMonth < 24;
+
+      // ---- tiles
+      const committeeCounts = {};
+      for (const e of events) if (e.c === newest && !e.o) committeeCounts[e.k] = (committeeCounts[e.k] || 0) + 1;
+      const top = Object.entries(committeeCounts).sort((a, b) => b[1] - a[1])[0];
+      const medRems = median(earlier.map(c => {
+        // removals by the same month, for a like-for-like comparison
+        return events.filter(e => e.c === c && !e.o && e.t === "r" && e.d && monthOf(e) <= currentMonth).length;
+      }));
+      const tiles = document.getElementById("tiles");
+      tiles.replaceChildren();
+      const tile = (label, value, sub, cls) => {
+        const t = document.createElement("div"); t.className = "tile" + (cls ? " " + cls : "");
+        const l = document.createElement("div"); l.className = "label"; l.textContent = label;
+        const v = document.createElement("div"); v.className = "value" + (typeof value === "string" && isNaN(value.replace(/,/g, "")) ? " text" : ""); v.textContent = value;
+        t.append(l, v);
+        if (sub) { const s = document.createElement("div"); s.className = "sub"; s.textContent = sub; t.append(s); }
+        tiles.append(t);
+      };
+      const atPoint = partial ? `through month ${currentMonth}` : "full Congress";
+      tile(`Changes after organizing, ${ordinal(newest)} Congress`, later.toLocaleString(),
+        earlier.length ? `Median for earlier Congresses${partial ? " at this point" : ""}: ${fmt(med[currentMonth])}` : atPoint, "lead");
+      tile("Members added after organizing", P.adds.toLocaleString(), partial ? "So far this Congress" : "");
+      tile("Committee departures", P.rems.toLocaleString(),
+        earlier.length && newest >= DATA.firstRemoval ? `Median for earlier Congresses${partial ? " at this point" : ""}: ${fmt(medRems)}` : "");
+      tile("Most turnover", top ? (DATA.committees[top[0]] || {name: top[0]}).name.replace(/^Committee on (the )?/, "") : "–",
+        top ? `${top[1]} changes after organizing` : "");
+
+      // ---- pace chart
+      document.getElementById("pace-title").textContent = earlier.length
+        ? `Is the ${ordinal(newest)} Congress busier than usual?` : "Pace of turnover";
+      document.getElementById("pace-sub").textContent =
+        `Running total of changes after organizing, by month of the Congress. ` +
+        (earlier.length ? `Gray lines are the ${ordinal(earlier[0])} through ${ordinal(earlier[earlier.length - 1])} Congresses.` : "");
+      const legendItems = [{label: `${ordinal(newest)} Congress${partial ? " (so far)" : ""}`, color: css("--highlight"), line: true}];
+      if (earlier.length >= 2) legendItems.push({label: "Median of earlier Congresses", color: css("--median"), line: true});
+      if (earlier.length) legendItems.push({label: "Each earlier Congress", color: css("--context"), line: true});
+      legend(document.getElementById("pace-legend"), legendItems);
+      paceChart(document.getElementById("pace-chart"), {
+        context: earlier.map(c => ({c, values: per.get(c).cum})),
+        med, current: P.cum, currentLabel: ordinal(newest), currentMonth,
+      });
+      table(document.getElementById("pace-table"), ["Month", ...cong.map(ordinal), ...(earlier.length >= 2 ? ["Median"] : [])],
+        Array.from({length: 24}, (_, i) => i + 1).map(m => [
+          `Month ${m}`,
+          ...cong.map(c => (c === newest && m > currentMonth) ? "" : per.get(c).cum[m]),
+          ...(earlier.length >= 2 ? [fmt(med[m])] : []),
+        ]));
+
+      // ---- per-Congress columns
+      document.getElementById("congress-sub").textContent =
+        `Members added to committees and members leaving them after each Congress's first two months.` +
+        (partial ? ` The ${ordinal(newest)} Congress is still under way.` : "");
+      legend(document.getElementById("congress-legend"), [
+        {label: "Added after organizing", color: css("--adds")},
+        {label: "Departed", color: css("--removals")},
+      ]);
+      columnChart(document.getElementById("congress-chart"), {
+        cats: cong, catLabels: cong.map(ordinal), stacked: true,
+        series: [
+          {name: "Added after organizing", color: css("--adds"), values: cong.map(c => per.get(c).adds)},
+          {name: "Departed", color: css("--removals"), values: cong.map(c => per.get(c).rems)},
+        ],
+        tipTitle: i => `${ordinal(cong[i])} Congress${cong[i] === newest && partial ? " (so far)" : ""}`,
+        tipExtra: i => [{value: per.get(cong[i]).open.toLocaleString(), label: "Opening assignments (not charted)"}],
+        endLabel: i => {
+          const tot = cong.map(c => per.get(c).adds + per.get(c).rems);
+          const max = Math.max(...tot);
+          return (i === cong.length - 1 || tot[i] === max) ? tot[i].toLocaleString() : "";
+        },
+      });
+      table(document.getElementById("congress-table"),
+        ["Congress", "Opening assignments", "Added after organizing", "Departed", "Changes after organizing"],
+        cong.map(c => { const p = per.get(c); return [ordinal(c), p.open.toLocaleString(), p.adds, p.rems, p.adds + p.rems]; }));
+
+      // ---- party
+      const partyCong = cong.filter(c => c >= DATA.firstRemoval);
+      const otherTotal = partyCong.reduce((s, c) => s + per.get(c).other, 0);
+      document.getElementById("party-sub").textContent =
+        "Members leaving a committee after organizing, by party." +
+        (otherTotal ? ` ${otherTotal} ${otherTotal === 1 ? "departure" : "departures"} by independents or members without a matched party are in the table only.` : "");
+      legend(document.getElementById("party-legend"), [
+        {label: "Democrats", color: css("--dem")}, {label: "Republicans", color: css("--rep")},
+      ]);
+      if (partyCong.length) {
+        columnChart(document.getElementById("party-chart"), {
+          cats: partyCong, catLabels: partyCong.map(ordinal), stacked: false, height: 220,
+          series: [
+            {name: "Democrats", color: css("--dem"), values: partyCong.map(c => per.get(c).D)},
+            {name: "Republicans", color: css("--rep"), values: partyCong.map(c => per.get(c).R)},
           ],
-        },
-        options: {
-          responsive: true,
-          scales: { x: { stacked: false }, y: { beginAtZero: true } },
-        },
-      });
-
-      // --- chart 2: top committees by removals ---
-      const removalsByCommittee = {};
-      for (const e of events) {
-        if (e.t !== "r") continue;
-        removalsByCommittee[e.k] = (removalsByCommittee[e.k] || 0) + 1;
+          tipTitle: i => `${ordinal(partyCong[i])} Congress`,
+          tipExtra: i => per.get(partyCong[i]).other ? [{value: per.get(partyCong[i]).other, label: "Other / unmatched"}] : [],
+        });
+      } else {
+        document.getElementById("party-chart").textContent = "No departures are recorded for this range.";
       }
-      const topCommittees = Object.entries(removalsByCommittee)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
+      table(document.getElementById("party-table"), ["Congress", "Democrats", "Republicans", "Other / unmatched"],
+        partyCong.map(c => { const p = per.get(c); return [ordinal(c), p.D, p.R, p.other]; }));
 
-      new Chart(document.getElementById("chart-committees"), {
-        type: "bar",
-        data: {
-          labels: topCommittees.map(([k]) => data.committees[k] ? data.committees[k].name : k),
-          datasets: [{ label: "Removals", data: topCommittees.map(([, n]) => n), backgroundColor: GOLD }],
-        },
-        options: {
-          indexAxis: "y",
-          responsive: true,
-          plugins: { legend: { display: false } },
-          scales: { x: { beginAtZero: true } },
-        },
-      });
+      renderHeatmap(events, cong, newest, partial);
+    }
 
-      // --- chart 3: removals per calendar year ---
-      const removalsByYear = {};
+    // ------------------------------------------------------------- heatmap
+    const BINS = [  // [upper bound (exclusive), css var, label]
+      [0.0001, "--heat-0", "None"],
+      [0.05, "--heat-1", "Under 5%"],
+      [0.10, "--heat-2", "5–10%"],
+      [0.20, "--heat-3", "10–20%"],
+      [0.35, "--heat-4", "20–35%"],
+      [Infinity, "--heat-5", "35% or more"],
+    ];
+    function renderHeatmap(events, cong, newest, partial) {
+      const stats = {};  // key -> congress -> {open, later}
       for (const e of events) {
-        if (e.t !== "r" || !e.d) continue;
-        const year = e.d.slice(0, 4);
-        removalsByYear[year] = (removalsByYear[year] || 0) + 1;
+        if (e.k.startsWith("name:")) continue;
+        const s = (stats[e.k] ||= {});
+        const c = (s[e.c] ||= {open: 0, later: 0});
+        if (e.o) { if (e.t === "a") c.open++; } else c.later++;
       }
-      const years = Object.keys(removalsByYear).sort();
+      const rows = [];
+      for (const [k, byC] of Object.entries(stats)) {
+        const cells = cong.map(c => {
+          const v = byC[c];
+          return v && v.open >= 5 ? {rate: v.later / v.open, ...v} : null;
+        });
+        const valid = cells.filter(Boolean);
+        if (valid.length < Math.min(2, cong.length)) continue;
+        const name = (DATA.committees[k] || {name: k}).name.replace(/^Committee on (the )?/, "");
+        rows.push({k, name, cells, avg: valid.reduce((s, c) => s + c.rate, 0) / valid.length});
+      }
+      rows.sort((a, b) => b.avg - a.avg);
 
-      new Chart(document.getElementById("chart-years"), {
-        type: "line",
-        data: {
-          labels: years,
-          datasets: [{
-            label: "Removals",
-            data: years.map(y => removalsByYear[y]),
-            borderColor: NAVY,
-            backgroundColor: NAVY,
-            tension: 0.2,
-          }],
-        },
-        options: {
-          responsive: true,
-          plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: true } },
-        },
+      legend(document.getElementById("heat-legend"), BINS.map(([, v, label]) => ({label, color: css(v)})));
+      const host = document.getElementById("heatmap");
+      const tbl = document.createElement("table"); tbl.className = "heatmap";
+      const head = tbl.createTHead().insertRow();
+      head.append(document.createElement("th"));
+      const step = cong.length > 10 && host.clientWidth < 700 ? 2 : 1;
+      cong.forEach((c, i) => {
+        const th = document.createElement("th");
+        th.textContent = (i % step === 0 || i === cong.length - 1) ? String(c) : "";
+        th.title = `${ordinal(c)} Congress`;
+        head.append(th);
       });
+      const tb = tbl.createTBody();
+      for (const r of rows) {
+        const tr = tb.insertRow();
+        const th = document.createElement("th"); th.className = "row"; th.textContent = r.name; th.title = r.name;
+        tr.append(th);
+        r.cells.forEach((cell, i) => {
+          const td = tr.insertCell();
+          const label = `${r.name}, ${ordinal(cong[i])} Congress`;
+          if (!cell) { td.className = "na"; td.setAttribute("aria-label", `${label}: no data`); return; }
+          const bin = BINS.find(([ub]) => cell.rate < ub);
+          td.style.background = css(bin[1]);
+          td.setAttribute("aria-label", `${label}: ${Math.round(cell.rate * 100)}%`);
+          td.addEventListener("pointermove", evt => showTip(evt, label + (cong[i] === newest && partial ? " (so far)" : ""), [
+            {color: css(bin[1]), value: `${Math.round(cell.rate * 100)}%`, label: "turnover"},
+            {value: cell.later, label: "changes after organizing"},
+            {value: cell.open, label: "opening assignments"},
+          ]));
+          td.addEventListener("pointerleave", hideTip);
+        });
+      }
+      host.replaceChildren(tbl);
+      table(document.getElementById("heat-table"), ["Committee", ...cong.map(ordinal)],
+        rows.map(r => [r.name, ...r.cells.map(c => c ? `${Math.round(c.rate * 100)}% (${c.later}/${c.open})` : "")]));
     }
   </script>
 </body>

@@ -172,15 +172,28 @@ def _source_label(e):
     return e.get("source") or "Source"
 
 
+def _opening_cutoff(congress):
+    """First day after a Congress's organizing period. The opening slates of
+    committee assignments often run into February (the 105th and 118th added
+    100+ members that month), so the period covers January and February."""
+    start_year, _ = _year_span(congress)
+    return f"{start_year}-03-01"
+
+
+def _is_opening(e):
+    """An assignment made by resolution during the organizing period.
+    Congressional Record resignation letters are never opening events."""
+    date = e.get("date") or ""
+    return e.get("source") == "resolution" and bool(date) and date < _opening_cutoff(e["congress"])
+
+
 def _build_current_data(events, committees, members):
     """docs/data/current.json -- every event of the newest Congress, both
     chambers, with names, party, state and source labels already resolved so
     the This Congress page can filter without loading the full archive."""
     congress = max(e["congress"] for e in events)
     start_year, _ = _year_span(congress)
-    # Committee assignments made by resolution in the Congress's first month
-    # are the routine organizing slates; everything later is a mid-Congress change.
-    opening_cutoff = f"{start_year}-02-01"
+    opening_cutoff = _opening_cutoff(congress)
     party_letter = {"Democrat": "D", "Republican": "R", "Independent": "I"}
     rows = []
     for e in events:
@@ -200,7 +213,7 @@ def _build_current_data(events, committees, members):
             "p": party_letter.get(member.get("party"), (member.get("party") or "")[:1] or None),
             "s": member.get("state"),
             "d": date,
-            "o": e.get("source") == "resolution" and bool(date) and date < opening_cutoff,
+            "o": _is_opening(e),
             "sl": _source_label(e),
             "u": ref.get("congress_gov_url") or ref.get("url"),
         })
@@ -219,6 +232,8 @@ def _build_site_data(events):
     trimmed = [
         {
             "c": e["congress"],
+            "h": "S" if e.get("chamber") == "senate" else "H",
+            "o": 1 if _is_opening(e) else 0,
             "t": "a" if e.get("change_type") == "addition" else "r",
             "k": _committee_key(e),
             "n": e.get("member_name"),

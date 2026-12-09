@@ -191,7 +191,7 @@
       document.getElementById("title").textContent = label;
       document.title = `${label} - Congress Committees`;
       document.getElementById("opening-label").textContent =
-        `Include opening assignments (resolutions adopted in January ${data.start_year})`;
+        `Include opening assignments (resolutions adopted January–February ${data.start_year})`;
 
       // Committee and state options come from the data itself.
       const committees = new Map();
@@ -229,7 +229,7 @@
       const tile = (value, label) =>
         `<div class="tile"><div class="value">${value}</div><div class="label">${label}</div></div>`;
       document.getElementById("tiles").innerHTML =
-        tile(later.length.toLocaleString(), "Changes since January") +
+        tile(later.length.toLocaleString(), "Changes after organizing") +
         tile(later.filter(e => e.t === "a").length, "Later additions") +
         tile(later.filter(e => e.t === "r").length, "Later removals") +
         tile(EVENTS.filter(e => e.o).length.toLocaleString(), "Opening assignments") +
