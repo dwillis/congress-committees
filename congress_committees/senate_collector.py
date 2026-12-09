@@ -15,6 +15,7 @@ import logging
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .api import extract_agreed_to_date
+from .collector import congress_ordinal
 from .gpo import SENATE_STAGES
 from .gpo import fetch_resolution_text as gpo_fetch_resolution_text
 from .gpo import fetch_resolution_xml as gpo_fetch_resolution_xml
@@ -36,7 +37,7 @@ _RosterState = Dict[str, Tuple[str, Optional[str]]]
 
 
 def senate_congress_gov_url(congress: int, number: str) -> str:
-    return f"https://www.congress.gov/bill/{congress}th-congress/senate-resolution/{number}"
+    return f"https://www.congress.gov/bill/{congress_ordinal(congress)}-congress/senate-resolution/{number}"
 
 
 def _identity(clean_name: str, bioguide: Optional[str]) -> str:

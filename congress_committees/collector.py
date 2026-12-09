@@ -12,8 +12,18 @@ from .parser import classify_title, parse_resolution_text, parse_resolution_xml
 logger = logging.getLogger(__name__)
 
 
+def congress_ordinal(congress: int) -> str:
+    """119 -> "119th", 102 -> "102nd": the form congress.gov uses in URLs."""
+    congress = int(congress)
+    if 11 <= congress % 100 <= 13:
+        suffix = "th"
+    else:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(congress % 10, "th")
+    return f"{congress}{suffix}"
+
+
 def congress_gov_url(congress: int, number: str) -> str:
-    return f"https://www.congress.gov/bill/{congress}th-congress/house-resolution/{number}"
+    return f"https://www.congress.gov/bill/{congress_ordinal(congress)}-congress/house-resolution/{number}"
 
 
 def collect_committee_changes(

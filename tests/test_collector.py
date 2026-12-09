@@ -250,3 +250,18 @@ def test_collect_emits_unified_events():
     assert all(e.source == "resolution" for e in events)
     assert {e.change_type for e in events} == {"addition"}
     assert any(e.gpo_code for e in events)
+
+
+def test_congress_gov_url_uses_correct_ordinal():
+    from congress_committees.collector import congress_gov_url
+    from congress_committees.senate_collector import senate_congress_gov_url
+
+    expected = {101: "101st", 102: "102nd", 103: "103rd", 104: "104th",
+                111: "111th", 112: "112th", 113: "113th", 119: "119th", 121: "121st"}
+    for congress, ordinal in expected.items():
+        assert congress_gov_url(congress, "9") == (
+            f"https://www.congress.gov/bill/{ordinal}-congress/house-resolution/9"
+        )
+        assert senate_congress_gov_url(congress, "9") == (
+            f"https://www.congress.gov/bill/{ordinal}-congress/senate-resolution/9"
+        )
