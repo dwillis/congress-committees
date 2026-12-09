@@ -16,6 +16,10 @@ numbers to go stale.
 
 import json
 import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import format_datetime
+from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -29,6 +33,8 @@ from congress_committees.legislators import (  # noqa: E402
 import yaml  # noqa: E402
 
 REPO = "dwillis/congress-committees"
+SITE_URL = "https://thescoop.org/congress-committees/"
+FEED_ITEMS = 50
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "output"
 DOCS_DIR = ROOT / "docs"
@@ -208,6 +214,121 @@ def _is_opening(e):
     return e.get("source") == "resolution" and bool(date) and date < _opening_cutoff(e["congress"])
 
 
+_PARTY_LETTERS = {"Democrat": "D", "Republican": "R", "Independent": "I"}
+
+
+def _party_letter(party):
+    return _PARTY_LETTERS.get(party, (party or "")[:1] or None)
+
+
+# --------------------------------------------------------------------------
+# docs/feed.xml -- RSS 2.0, one item per source document (a resolution or a
+# Congressional Record letter), newest first.
+# --------------------------------------------------------------------------
+
+def _member_label(e, members):
+    """"Mark Tedford (R-OK)", or the printed name when the member is unknown."""
+    member = members.get(e.get("bioguide_id")) or {}
+    name = member.get("name") or e.get("member_name") or "Unknown member"
+    tag = "-".join(x for x in (_party_letter(member.get("party")), member.get("state")) if x)
+    return f"{name} ({tag})" if tag else name
+
+
+def _short_committee(name):
+    for prefix in ("Committee on the ", "Committee on ", "Select Committee on "):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def _join(words):
+    words = list(words)
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def _feed_title(label, group, members):
+    adds = sum(1 for e in group if e.get("change_type") == "addition")
+    rems = len(group) - adds
+    who = {_member_label(e, members) for e in group}
+    if len(who) == 1 and (adds == 0 or rems == 0):
+        verb = "added to" if adds else "left"
+        committees = sorted({_short_committee(e.get("committee") or "") for e in group})
+        # Names like "Science, Space, and Technology" make a longer list ambiguous.
+        where = _join(committees) if len(committees) <= 2 else f"{len(committees)} committees"
+        return f"{label}: {who.pop()} {verb} {where}"
+    chamber = "Senate" if group[0].get("chamber") == "senate" else "House"
+    parts = [f"{n} {word}" for n, word in ((adds, "added"), (rems, "removed")) if n]
+    return f"{label}: {len(group)} {chamber} committee changes ({', '.join(parts)})"
+
+
+def _feed_description(group, members, link, max_rows=50):
+    chamber = "Senate" if group[0].get("chamber") == "senate" else "House"
+    rows = sorted(group, key=lambda e: (e.get("change_type") != "addition", e.get("committee") or "",
+                                        _member_label(e, members)))
+    lines = [
+        f"<li>{'Added to' if e.get('change_type') == 'addition' else 'Left'} the {chamber} "
+        f"{escape(e.get('committee') or '')}: {escape(_member_label(e, members))}</li>"
+        for e in rows[:max_rows]
+    ]
+    if len(rows) > max_rows:
+        lines.append(f"<li>&hellip;and {len(rows) - max_rows} more</li>")
+    return (
+        f"<ul>{''.join(lines)}</ul>"
+        f'<p><a href="{escape(link)}">Read the source</a> &middot; '
+        f'<a href="{SITE_URL}changes.html">All changes this Congress</a></p>'
+    )
+
+
+def _rfc822(date):
+    y, m, d = (int(x) for x in date.split("-"))
+    return format_datetime(datetime(y, m, d, tzinfo=timezone.utc), usegmt=True)
+
+
+def _build_feed(events, members, limit=FEED_ITEMS):
+    """RSS 2.0 for the most recent `limit` source documents. Dates come from
+    the data, not the clock, so an unchanged dataset yields an identical feed."""
+    groups = {}
+    for e in events:
+        if not e.get("date"):
+            continue
+        ref = e.get("source_ref") or {}
+        link = ref.get("congress_gov_url") or ref.get("url") or ""
+        key = link or (_source_label(e), e.get("congress"), e.get("chamber"))
+        groups.setdefault(key, {"link": link, "label": _source_label(e), "events": []})["events"].append(e)
+    for g in groups.values():
+        g["date"] = max(e["date"] for e in g["events"])
+    latest = sorted(groups.values(), key=lambda g: (g["date"], g["label"]), reverse=True)[:limit]
+
+    atom = "http://www.w3.org/2005/Atom"
+    ET.register_namespace("atom", atom)
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    for tag, text in (
+        ("title", "Congress Committees: latest changes"),
+        ("link", f"{SITE_URL}changes.html"),
+        ("description", "New House and Senate committee assignments and departures, "
+                        "one item per resolution or Congressional Record letter."),
+        ("language", "en-us"),
+    ):
+        ET.SubElement(channel, tag).text = text
+    ET.SubElement(channel, f"{{{atom}}}link",
+                  {"href": f"{SITE_URL}feed.xml", "rel": "self", "type": "application/rss+xml"})
+    if latest:
+        ET.SubElement(channel, "lastBuildDate").text = _rfc822(latest[0]["date"])
+    for g in latest:
+        item = ET.SubElement(channel, "item")
+        ET.SubElement(item, "title").text = _feed_title(g["label"], g["events"], members)
+        if g["link"]:
+            ET.SubElement(item, "link").text = g["link"]
+        ET.SubElement(item, "description").text = _feed_description(g["events"], members, g["link"])
+        ET.SubElement(item, "category").text = "Senate" if g["events"][0].get("chamber") == "senate" else "House"
+        ET.SubElement(item, "pubDate").text = _rfc822(g["date"])
+        guid = g["link"] or f"{g['label']}-{g['date']}"
+        ET.SubElement(item, "guid", {"isPermaLink": "true" if g["link"] else "false"}).text = guid
+    ET.indent(rss)
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(rss, encoding="unicode") + "\n"
+
+
 def _build_current_data(events, committees, members):
     """docs/data/current.json -- every event of the newest Congress, both
     chambers, with names, party, state and source labels already resolved so
@@ -215,7 +336,6 @@ def _build_current_data(events, committees, members):
     congress = max(e["congress"] for e in events)
     start_year, _ = _year_span(congress)
     opening_cutoff = _opening_cutoff(congress)
-    party_letter = {"Democrat": "D", "Republican": "R", "Independent": "I"}
     rows = []
     for e in events:
         if e["congress"] != congress:
@@ -231,7 +351,7 @@ def _build_current_data(events, committees, members):
             "cn": (committees.get(key) or {}).get("name") or e.get("committee"),
             "n": member.get("name") or e.get("member_name"),
             "b": e.get("bioguide_id"),
-            "p": party_letter.get(member.get("party"), (member.get("party") or "")[:1] or None),
+            "p": _party_letter(member.get("party")),
             "s": member.get("state"),
             "d": date,
             "o": _is_opening(e),
@@ -583,6 +703,7 @@ def _page_shell(title, nav_active, body, extra_head="", wide=False):
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title}</title>
   <link rel="stylesheet" href="site.css">
+  <link rel="alternate" type="application/rss+xml" title="Congress Committees: latest changes" href="feed.xml">
   <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
   {extra_head}
 </head>
@@ -598,6 +719,7 @@ def _page_shell(title, nav_active, body, extra_head="", wide=False):
   <footer>
     Created by <a href="mailto:dpwillis@umd.edu">Derek Willis</a>.
     <a href="https://github.com/{REPO}">View the source on GitHub</a>.
+    <a href="feed.xml">RSS feed</a> of the latest changes.
   </footer>
 </body>
 </html>
@@ -722,9 +844,11 @@ def main():
     current_path = DATA_DIR / "current.json"
     current_path.write_text(json.dumps(current, separators=(",", ":")))
 
+    (DOCS_DIR / "feed.xml").write_text(_build_feed(events, site_data["members"]))
+
     total_events = sum(r["total"] for r in rows)
     print(
-        f"Wrote docs/index.html, docs/site.css, docs/data/current.json, {data_path.relative_to(ROOT)} "
+        f"Wrote docs/index.html, docs/site.css, docs/feed.xml, docs/data/current.json, {data_path.relative_to(ROOT)} "
         f"({len(rows)} files, {total_events:,} events, "
         f"{len(site_data['committees'])} committees, {len(site_data['members'])} members, "
         f"{data_path.stat().st_size // 1024} KB)"
