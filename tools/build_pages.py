@@ -21,7 +21,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from congress_committees.committees import _normalize  # noqa: E402
-from congress_committees.legislators import resolve_legislator_files  # noqa: E402
+from congress_committees.legislators import (  # noqa: E402
+    refresh_legislator_cache,
+    resolve_legislator_files,
+)
 
 import yaml  # noqa: E402
 
@@ -134,17 +137,35 @@ def _build_members(events):
     if not needed:
         return members
 
-    try:
-        files = resolve_legislator_files(None, str(ROOT / ".cache"))
-        records = []
-        for path in files:
-            if path.exists():
-                data = yaml.safe_load(path.read_text())
-                if data:
-                    records.extend(data)
-    except Exception as exc:  # pragma: no cover - defensive; site still builds
-        print(f"warning: could not load legislator data for member info ({exc})", file=sys.stderr)
-        records = []
+    cache_dir = str(ROOT / ".cache")
+
+    def load_records():
+        try:
+            records = []
+            for path in resolve_legislator_files(None, cache_dir):
+                if path.exists():
+                    data = yaml.safe_load(path.read_text())
+                    if data:
+                        records.extend(data)
+            return records
+        except Exception as exc:  # pragma: no cover - defensive; site still builds
+            print(f"warning: could not load legislator data for member info ({exc})", file=sys.stderr)
+            return []
+
+    # A stale cache is the usual reason a member has no name or party here:
+    # refresh files older than a week, and if a bioguide is still unknown
+    # (a member sworn in days ago), fetch a fresh copy once more.
+    refresh_legislator_cache(cache_dir)
+    records = load_records()
+    known = {(rec.get("id") or {}).get("bioguide") for rec in records}
+    if needed - known:
+        refresh_legislator_cache(cache_dir, max_age_days=0)
+        records = load_records()
+        known = {(rec.get("id") or {}).get("bioguide") for rec in records}
+    unknown = sorted(needed - known)
+    if unknown:
+        print(f"warning: no congress-legislators record for {len(unknown)} bioguide(s): "
+              f"{', '.join(unknown[:10])}", file=sys.stderr)
 
     for rec in records:
         bioguide = (rec.get("id") or {}).get("bioguide")

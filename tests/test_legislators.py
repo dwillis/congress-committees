@@ -545,3 +545,70 @@ def test_from_records_defaults_to_house_chamber():
     index = LegislatorIndex.from_records(SENATORS)
     assert index.lookup("Mr. Gallagher") == "G000587"
     assert index.lookup("Mr. Scott (FL)") is None
+
+
+# --- refreshing a stale congress-legislators cache --------------------------
+
+class _FakeResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def raise_for_status(self):
+        pass
+
+
+class _FakeClient:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.requested = []
+
+    def get(self, url):
+        self.requested.append(url.rsplit("/", 1)[-1])
+        if self.fail:
+            raise RuntimeError("network down")
+        return _FakeResponse(b"fresh: true\n")
+
+
+def _age(path, days):
+    import os
+    import time
+
+    old = time.time() - days * 86400
+    os.utime(path, (old, old))
+
+
+def test_refresh_downloads_only_stale_or_missing_files(tmp_path):
+    from congress_committees.legislators import refresh_legislator_cache
+
+    current = tmp_path / "legislators-current.yaml"
+    historical = tmp_path / "legislators-historical.yaml"
+    current.write_text("old: true\n")
+    historical.write_text("old: true\n")
+    _age(current, 30)
+    _age(historical, 1)
+
+    client = _FakeClient()
+    refresh_legislator_cache(str(tmp_path), max_age_days=7, client=client)
+
+    assert client.requested == ["legislators-current.yaml"]
+    assert current.read_text() == "fresh: true\n"
+    assert historical.read_text() == "old: true\n"
+
+
+def test_refresh_with_zero_max_age_downloads_everything(tmp_path):
+    from congress_committees.legislators import refresh_legislator_cache
+
+    client = _FakeClient()
+    refresh_legislator_cache(str(tmp_path), max_age_days=0, client=client)
+    assert sorted(client.requested) == ["legislators-current.yaml", "legislators-historical.yaml"]
+
+
+def test_refresh_keeps_stale_cache_when_download_fails(tmp_path):
+    from congress_committees.legislators import refresh_legislator_cache
+
+    current = tmp_path / "legislators-current.yaml"
+    current.write_text("old: true\n")
+    _age(current, 30)
+
+    refresh_legislator_cache(str(tmp_path), max_age_days=7, client=_FakeClient(fail=True))
+    assert current.read_text() == "old: true\n"

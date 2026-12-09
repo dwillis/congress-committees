@@ -249,6 +249,32 @@ def _download_legislators(cache_dir: str, names, client=None) -> None:
             client.close()
 
 
+# How old the cached congress-legislators files may get before they are
+# re-downloaded. New members (special elections, appointments) appear there
+# within days, so a months-old cache silently fails to resolve them.
+LEGISLATOR_CACHE_MAX_AGE_DAYS = 7
+
+
+def refresh_legislator_cache(
+    cache_dir: str,
+    max_age_days: float = LEGISLATOR_CACHE_MAX_AGE_DAYS,
+    client=None,
+) -> None:
+    """Re-download any cached congress-legislators file that is missing or
+    older than ``max_age_days`` (0 refreshes everything). A failed download is
+    logged and the existing cached copy, however old, is kept."""
+    import time
+
+    cutoff = time.time() - max_age_days * 86400
+    for path in resolve_legislator_files(None, cache_dir):
+        if path.exists() and max_age_days > 0 and path.stat().st_mtime >= cutoff:
+            continue
+        try:
+            _download_legislators(cache_dir, [path.name], client)
+        except Exception as exc:
+            logger.warning("Could not refresh %s (%s); using cached copy if any", path.name, exc)
+
+
 class _Candidate:
     __slots__ = ("bioguide", "states", "first", "terms", "gender")
 
@@ -345,14 +371,16 @@ class LegislatorIndex:
     ) -> "LegislatorIndex":
         """Build an index from a local path or by downloading the datasets.
 
-        If `path` is a directory (or None and the cache already holds the files),
-        the current + historical YAMLs there are used. Otherwise they are
-        downloaded once into `cache_dir` and reused on later runs.
+        If `path` is a directory or file, the YAMLs there are used as-is.
+        Otherwise (path None) the files in `cache_dir` are used, downloaded
+        when missing or older than LEGISLATOR_CACHE_MAX_AGE_DAYS.
 
         `chamber="senate"` builds a Senator-only index instead (same YAML
         files, filtered on terms[].type == "sen" rather than "rep").
         """
         files = resolve_legislator_files(path, cache_dir)
+        if path is None:
+            refresh_legislator_cache(cache_dir, client=client)
         missing = [p for p in files if not p.exists()]
         if missing:
             _download_legislators(cache_dir, [p.name for p in missing], client)
