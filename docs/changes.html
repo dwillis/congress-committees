@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>This Congress - Congress Committees</title>
+  <link rel="stylesheet" href="site.css">
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    .filters {
+      display: grid; gap: 0.6rem 0.8rem; margin-bottom: 1rem;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      background: white; border: 1px solid var(--border); border-radius: 4px; padding: 1rem;
+    }
+    .filters > div { min-width: 0; }
+    .filters label { display: block; font-size: 0.72rem; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #888; margin-bottom: 0.2rem; }
+    .filters .wide-field { grid-column: span 2; }
+    .filters input[type=date] { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
+      border-radius: 4px; width: 100%; }
+    .filters select, .filters input { font-size: 0.9rem; }
+    .toggles { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem;
+      align-items: center; font-size: 0.9rem; }
+    .toggles label.check { font-size: 0.9rem; text-transform: none; letter-spacing: 0; color: var(--text);
+      display: inline-flex; gap: 0.4rem; align-items: center; margin: 0; cursor: pointer; }
+    .toggles .spacer { flex: 1; }
+    button.plain {
+      font: inherit; font-size: 0.85rem; background: none; border: 1px solid var(--navy); color: var(--navy);
+      border-radius: 3px; padding: 0.25rem 0.7rem; cursor: pointer;
+    }
+    button.plain:hover { background: var(--navy); color: white; }
+
+    .result-line { font-size: 0.88rem; color: #666; margin: 0 0 0.6rem; }
+    .result-line strong { color: var(--navy); }
+
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.8rem; margin-bottom: 1.2rem; }
+    .tile { background: white; border: 1px solid var(--border); border-radius: 4px; padding: 0.8rem 1rem; }
+    .tile .value { font-family: "Libre Baskerville", Georgia, serif; font-size: 1.4rem;
+      font-weight: 700; color: var(--navy); }
+    .tile .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: #888; }
+
+    .table-wrap { overflow-x: auto; background: white; border: 1px solid var(--border); border-radius: 4px; }
+    .changes td { vertical-align: top; }
+    .changes td.date { white-space: nowrap; font-variant-numeric: tabular-nums; color: #555; }
+    .changes .who a { color: var(--navy); text-decoration: none; font-weight: 600; }
+    .changes .who a:hover { text-decoration: underline; }
+    .changes .committee a { color: inherit; text-decoration: none; }
+    .changes .committee a:hover { text-decoration: underline; }
+    .changes .src a { white-space: nowrap; color: var(--navy-light); font-size: 0.85rem; }
+    .pill { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 0 0.35rem;
+      border-radius: 3px; margin-left: 0.3rem; color: white; vertical-align: 1px; white-space: nowrap; }
+    .pill.D { background: #2255a4; } .pill.R { background: #a42222; } .pill.I, .pill.x { background: #777; }
+    .chamber { font-size: 0.72rem; color: #888; text-transform: uppercase; letter-spacing: 0.04em; }
+    .opening-tag { font-size: 0.7rem; color: #a0884a; margin-left: 0.3rem; }
+
+    .group summary .year { font-size: 1rem; }
+    .group .year-meta .badge { margin-left: 0.3rem; }
+    .empty { padding: 1.5rem; text-align: center; color: #888; }
+
+    @media (max-width: 600px) {
+      .filters { grid-template-columns: 1fr 1fr; padding: 0.8rem; }
+      .filters .wide-field { grid-column: 1 / -1; }
+      .changes thead { display: none; }
+      .changes tr { display: block; padding: 0.6rem 0.5rem; border-bottom: 1px solid #eee; }
+      .changes td { display: inline; border: none; padding: 0 0.3rem 0 0; }
+      .changes td.committee { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="index.html">Congress <span>Committees</span></a></h1>
+    <p>An archive of House committee membership changes -- additions and resignations.</p>
+  </header>
+  <nav class="sitenav">
+    <a href="index.html">Downloads</a>
+    <a href="changes.html" class="active">This Congress</a>
+    <a href="committees.html">Committees</a>
+    <a href="members.html">Members</a>
+    <a href="dashboard.html">Dashboard</a>
+  </nav>
+  <main class="wide">
+    <h2 id="title">This Congress</h2>
+    <p class="intro" id="intro">Every committee assignment and departure recorded so far in the
+      current Congress, House and Senate. Each change links to the resolution or Congressional
+      Record letter it comes from.</p>
+
+    <div class="tiles" id="tiles"></div>
+
+    <form class="filters" id="filters" onsubmit="return false">
+      <div class="wide-field">
+        <label for="f-q">Member</label>
+        <input type="search" id="f-q" name="q" placeholder="Name, e.g. Gallagher" autocomplete="off">
+      </div>
+      <div>
+        <label for="f-ch">Chamber</label>
+        <select id="f-ch" name="ch">
+          <option value="">Both</option><option value="H">House</option><option value="S">Senate</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-t">Change</label>
+        <select id="f-t" name="t">
+          <option value="">Additions &amp; removals</option>
+          <option value="a">Additions</option><option value="r">Removals</option>
+        </select>
+      </div>
+      <div class="wide-field">
+        <label for="f-k">Committee</label>
+        <select id="f-k" name="k"><option value="">All committees</option></select>
+      </div>
+      <div>
+        <label for="f-p">Party</label>
+        <select id="f-p" name="p">
+          <option value="">All parties</option>
+          <option value="D">Democrat</option><option value="R">Republican</option><option value="I">Independent</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-s">State</label>
+        <select id="f-s" name="s"><option value="">All states</option></select>
+      </div>
+      <div>
+        <label for="f-from">From</label>
+        <input type="date" id="f-from" name="from">
+      </div>
+      <div>
+        <label for="f-to">To</label>
+        <input type="date" id="f-to" name="to">
+      </div>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="f-opening" name="opening">
+          <span id="opening-label">Include opening assignments</span></label>
+        <label class="check"><input type="checkbox" id="f-group" name="group">
+          Group by resolution / letter</label>
+        <span class="spacer"></span>
+        <button type="button" class="plain" id="reset">Reset</button>
+        <button type="button" class="plain" id="csv">Download CSV</button>
+      </div>
+    </form>
+
+    <p class="result-line" id="result-line" aria-live="polite"></p>
+    <div id="results"><p class="loading">Loading data&hellip;</p></div>
+  </main>
+  <footer>
+    Created by <a href="mailto:dpwillis@umd.edu">Derek Willis</a>.
+    <a href="https://github.com/dwillis/congress-committees">View the source on GitHub</a>.
+  </footer>
+
+  <script>
+    function ordinal(n) {
+      const suffix = (11 <= (n % 100) && (n % 100) <= 13) ? "th"
+        : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th");
+      return `${n}${suffix}`;
+    }
+    function fold(s) {
+      return (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    }
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c =>
+        ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+    }
+    const MONTHS = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+    function fmtDate(d) {
+      if (!d) return "";
+      const [y, m, day] = d.split("-").map(Number);
+      return `${MONTHS[m - 1]} ${day}, ${y}`;
+    }
+    const CHAMBER = {H: "House", S: "Senate"};
+    const PARTY = {D: "Democrat", R: "Republican", I: "Independent"};
+
+    const form = document.getElementById("filters");
+    const FIELDS = ["q", "ch", "t", "k", "p", "s", "from", "to"];
+    const CHECKS = ["opening", "group"];
+    let DATA = null;
+    let EVENTS = [];
+
+    fetch("data/current.json")
+      .then(r => r.json())
+      .then(init)
+      .catch(err => {
+        document.getElementById("results").innerHTML =
+          `<p class="loading">Could not load data/current.json (${esc(err)}).</p>`;
+      });
+
+    function init(data) {
+      DATA = data;
+      EVENTS = data.events.map(e => ({...e, _name: fold(e.n)}));
+      const label = `${ordinal(data.congress)} Congress`;
+      document.getElementById("title").textContent = label;
+      document.title = `${label} - Congress Committees`;
+      document.getElementById("opening-label").textContent =
+        `Include opening assignments (resolutions adopted in January ${data.start_year})`;
+
+      // Committee and state options come from the data itself.
+      const committees = new Map();
+      const states = new Set();
+      for (const e of EVENTS) {
+        if (!committees.has(e.k)) committees.set(e.k, {name: e.cn, ch: new Set()});
+        committees.get(e.k).ch.add(e.ch);
+        if (e.s) states.add(e.s);
+      }
+      const kSel = document.getElementById("f-k");
+      for (const ch of ["H", "S"]) {
+        const group = document.createElement("optgroup");
+        group.label = CHAMBER[ch];
+        [...committees].filter(([, c]) => c.ch.has(ch))
+          .sort((a, b) => a[1].name.localeCompare(b[1].name))
+          .forEach(([k, c]) => group.append(new Option(c.name.replace(/^Committee on /, ""), k)));
+        kSel.append(group);
+      }
+      const sSel = document.getElementById("f-s");
+      [...states].sort().forEach(s => sSel.append(new Option(s, s)));
+
+      renderTiles();
+      readUrl();
+      form.addEventListener("input", update);
+      form.addEventListener("change", update);
+      document.getElementById("reset").addEventListener("click", () => { form.reset(); update(); });
+      document.getElementById("csv").addEventListener("click", downloadCsv);
+      window.addEventListener("popstate", () => { readUrl(); render(); });
+      render();
+    }
+
+    function renderTiles() {
+      const later = EVENTS.filter(e => !e.o);
+      const last = EVENTS.reduce((m, e) => (e.d > m ? e.d : m), "");
+      const tile = (value, label) =>
+        `<div class="tile"><div class="value">${value}</div><div class="label">${label}</div></div>`;
+      document.getElementById("tiles").innerHTML =
+        tile(later.length.toLocaleString(), "Changes since January") +
+        tile(later.filter(e => e.t === "a").length, "Later additions") +
+        tile(later.filter(e => e.t === "r").length, "Later removals") +
+        tile(EVENTS.filter(e => e.o).length.toLocaleString(), "Opening assignments") +
+        tile(fmtDate(last), "Latest change");
+    }
+
+    // --- URL state: every filter lives in the query string so views can be shared ---
+    function readUrl() {
+      const params = new URLSearchParams(location.search);
+      for (const f of FIELDS) form.elements[f].value = params.get(f) || "";
+      for (const c of CHECKS) form.elements[c].checked = params.get(c) === "1";
+      if (!form.elements.k.value) form.elements.k.value = "";
+    }
+    function writeUrl() {
+      const params = new URLSearchParams();
+      for (const f of FIELDS) if (form.elements[f].value) params.set(f, form.elements[f].value);
+      for (const c of CHECKS) if (form.elements[c].checked) params.set(c, "1");
+      const qs = params.toString();
+      history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+    }
+    function update() { writeUrl(); render(); }
+
+    function filtered() {
+      const v = name => form.elements[name].value;
+      const q = fold(v("q").trim());
+      return EVENTS.filter(e =>
+        (form.elements.opening.checked || !e.o) &&
+        (!q || e._name.includes(q)) &&
+        (!v("ch") || e.ch === v("ch")) &&
+        (!v("t") || e.t === v("t")) &&
+        (!v("k") || e.k === v("k")) &&
+        (!v("p") || e.p === v("p")) &&
+        (!v("s") || e.s === v("s")) &&
+        (!v("from") || e.d >= v("from")) &&
+        (!v("to") || e.d <= v("to")));
+    }
+
+    function memberCell(e) {
+      const name = e.b
+        ? `<a href="members.html#${encodeURIComponent(e.b)}">${esc(e.n)}</a>`
+        : esc(e.n);
+      const pill = e.p
+        ? `<span class="pill ${PARTY[e.p] ? e.p : "x"}" title="${esc(PARTY[e.p] || e.p)}">${esc(e.p)}${e.s ? "-" + esc(e.s) : ""}</span>`
+        : "";
+      return name + pill;
+    }
+    function badge(e) {
+      return e.t === "a"
+        ? '<span class="badge addition">Added</span>'
+        : '<span class="badge removal">Removed</span>';
+    }
+    function row(e, withSource) {
+      return `<tr>
+        <td class="date">${fmtDate(e.d)}</td>
+        <td class="who">${memberCell(e)}</td>
+        <td>${badge(e)}</td>
+        <td class="committee"><span class="chamber">${CHAMBER[e.ch]}</span>
+          <a href="committees.html#${encodeURIComponent(e.k)}">${esc(e.cn)}</a>${e.o ? '<span class="opening-tag">opening</span>' : ""}</td>
+        ${withSource ? `<td class="src">${e.u ? `<a href="${esc(e.u)}">${esc(e.sl)}</a>` : esc(e.sl)}</td>` : ""}
+      </tr>`;
+    }
+    const HEAD = src => `<thead><tr><th>Date</th><th>Member</th><th>Change</th><th>Committee</th>${src ? "<th>Source</th>" : ""}</tr></thead>`;
+
+    function render() {
+      const rows = filtered();
+      const out = document.getElementById("results");
+      const hidden = !form.elements.opening.checked ? EVENTS.filter(e => e.o).length : 0;
+      document.getElementById("result-line").innerHTML =
+        `Showing <strong>${rows.length.toLocaleString()}</strong> of ${EVENTS.length.toLocaleString()} changes` +
+        (hidden ? ` &middot; ${hidden.toLocaleString()} opening assignments hidden` : "");
+      if (!rows.length) {
+        out.innerHTML = '<div class="table-wrap"><p class="empty">No changes match these filters.</p></div>';
+        return;
+      }
+      if (!form.elements.group.checked) {
+        out.innerHTML = `<div class="table-wrap"><table class="changes">${HEAD(true)}<tbody>${rows.map(e => row(e, true)).join("")}</tbody></table></div>`;
+        return;
+      }
+      // Grouped: one collapsible block per resolution or Record letter, newest first.
+      const groups = new Map();
+      for (const e of rows) {
+        const key = e.u || e.sl;
+        if (!groups.has(key)) groups.set(key, {label: e.sl, url: e.u, date: e.d, ch: e.ch, items: []});
+        groups.get(key).items.push(e);
+      }
+      const open = groups.size <= 5 ? " open" : "";
+      out.innerHTML = [...groups.values()].map(g => {
+        const adds = g.items.filter(e => e.t === "a").length;
+        const rems = g.items.length - adds;
+        return `<details class="group"${open}>
+          <summary>
+            <span class="year">${esc(g.label)} <span class="chamber">${CHAMBER[g.ch]}</span></span>
+            <span class="year-meta">${fmtDate(g.date)}
+              ${adds ? `<span class="badge addition">${adds} added</span>` : ""}
+              ${rems ? `<span class="badge removal">${rems} removed</span>` : ""}</span>
+          </summary>
+          ${g.url ? `<p class="months-covered"><a href="${esc(g.url)}">Read the source</a></p>` : ""}
+          <div class="table-wrap"><table class="changes">${HEAD(false)}<tbody>${g.items.map(e => row(e, false)).join("")}</tbody></table></div>
+        </details>`;
+      }).join("");
+    }
+
+    function downloadCsv() {
+      const cols = [["date", "d"], ["chamber", e => CHAMBER[e.ch]], ["change", e => e.t === "a" ? "addition" : "removal"],
+        ["member", "n"], ["bioguide_id", "b"], ["party", "p"], ["state", "s"], ["committee", "cn"],
+        ["committee_code", "k"], ["opening_assignment", e => e.o ? "yes" : "no"], ["source", "sl"], ["source_url", "u"]];
+      const cell = v => {
+        const s = String(v ?? "");
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = [cols.map(([h]) => h).join(",")].concat(
+        filtered().map(e => cols.map(([, f]) => cell(typeof f === "function" ? f(e) : e[f])).join(",")));
+      const blob = new Blob([lines.join("\n") + "\n"], {type: "text/csv"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `committee_changes_${DATA.congress}_filtered.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+  </script>
+</body>
+</html>

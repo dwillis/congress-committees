@@ -2,7 +2,8 @@
 """Generate the GitHub Pages site from output/*.json: docs/index.html (a
 listing of downloads), docs/site.css (shared styles), and
 docs/data/site_data.json (the precomputed data behind the interactive pages
-docs/committees.html, docs/members.html, docs/dashboard.html), in the style
+docs/committees.html, docs/members.html, docs/dashboard.html, docs/changes.html,
+plus docs/data/current.json for the This Congress page), in the style
 of https://thescoop.org/congress-press/ (same author, same visual language).
 
 Run after regenerating any output/*.json file:
@@ -53,12 +54,15 @@ def _load_congress_files():
     all_events = []
     for path in sorted(OUTPUT_DIR.glob("committee_changes_*.json")):
         congress = int(path.stem.rsplit("_", 1)[-1])
+        # committee_changes_<n>.json is the House; committee_changes_senate_<n>.json the Senate.
+        chamber = "senate" if "_senate_" in path.name else "house"
         events = json.loads(path.read_text())
         additions = sum(1 for e in events if e.get("change_type") == "addition")
         removals = sum(1 for e in events if e.get("change_type") == "removal")
         missing = sum(1 for e in events if e.get("bioguide_id") is None and e.get("member_name"))
         rows.append({
             "congress": congress,
+            "chamber": chamber,
             "path": path,
             "total": len(events),
             "additions": additions,
@@ -69,7 +73,8 @@ def _load_congress_files():
         for e in events:
             e["congress"] = congress
         all_events.extend(events)
-    return sorted(rows, key=lambda r: -r["congress"]), all_events
+    # Newest Congress first; within a Congress, House before Senate.
+    return sorted(rows, key=lambda r: (-r["congress"], r["chamber"])), all_events
 
 
 def _ordinal(n):
@@ -146,7 +151,8 @@ def _build_members(events):
         if bioguide not in needed or bioguide in members:
             continue
         name = rec.get("name") or {}
-        terms = [t for t in (rec.get("terms") or []) if t.get("type") == "rep"]
+        # Latest term in either chamber, so senators get a party and state too.
+        terms = [t for t in (rec.get("terms") or []) if t.get("type") in ("rep", "sen")]
         last_term = terms[-1] if terms else None
         members[bioguide] = {
             "name": name.get("official_full") or f"{name.get('first', '')} {name.get('last', '')}".strip(),
@@ -154,6 +160,57 @@ def _build_members(events):
             "party": (last_term or {}).get("party"),
         }
     return members
+
+
+def _source_label(e):
+    ref = e.get("source_ref") or {}
+    if ref.get("type") == "resolution":
+        prefix = "S.Res." if e.get("chamber") == "senate" else "H.Res."
+        return f"{prefix} {ref.get('number')}"
+    if ref.get("type") == "congressional_record":
+        return f"Cong. Rec. {ref.get('page') or ''}".strip()
+    return e.get("source") or "Source"
+
+
+def _build_current_data(events, committees, members):
+    """docs/data/current.json -- every event of the newest Congress, both
+    chambers, with names, party, state and source labels already resolved so
+    the This Congress page can filter without loading the full archive."""
+    congress = max(e["congress"] for e in events)
+    start_year, _ = _year_span(congress)
+    # Committee assignments made by resolution in the Congress's first month
+    # are the routine organizing slates; everything later is a mid-Congress change.
+    opening_cutoff = f"{start_year}-02-01"
+    party_letter = {"Democrat": "D", "Republican": "R", "Independent": "I"}
+    rows = []
+    for e in events:
+        if e["congress"] != congress:
+            continue
+        key = _committee_key(e)
+        member = members.get(e.get("bioguide_id")) or {}
+        ref = e.get("source_ref") or {}
+        date = e.get("date") or ""
+        rows.append({
+            "ch": "S" if e.get("chamber") == "senate" else "H",
+            "t": "a" if e.get("change_type") == "addition" else "r",
+            "k": key,
+            "cn": (committees.get(key) or {}).get("name") or e.get("committee"),
+            "n": member.get("name") or e.get("member_name"),
+            "b": e.get("bioguide_id"),
+            "p": party_letter.get(member.get("party"), (member.get("party") or "")[:1] or None),
+            "s": member.get("state"),
+            "d": date,
+            "o": e.get("source") == "resolution" and bool(date) and date < opening_cutoff,
+            "sl": _source_label(e),
+            "u": ref.get("congress_gov_url") or ref.get("url"),
+        })
+    rows.sort(key=lambda r: (r["d"], r["sl"], r["cn"] or "", r["n"] or ""), reverse=True)
+    return {
+        "congress": congress,
+        "start_year": start_year,
+        "opening_cutoff": opening_cutoff,
+        "events": rows,
+    }
 
 
 def _build_site_data(events):
@@ -476,6 +533,7 @@ def _page_shell(title, nav_active, body, extra_head="", wide=False):
     nav = f"""
     <nav class="sitenav">
       {nav_link('index.html', 'Downloads', 'downloads')}
+      {nav_link('changes.html', 'This Congress', 'changes')}
       {nav_link('committees.html', 'Committees', 'committees')}
       {nav_link('members.html', 'Members', 'members')}
       {nav_link('dashboard.html', 'Dashboard', 'dashboard')}
@@ -530,7 +588,7 @@ def _details_html(row, open_attr):
     return f"""
       <details{open_attr}>
         <summary>
-          <span class="year">{_ordinal(congress)} Congress</span>
+          <span class="year">{_ordinal(congress)} Congress &middot; {row['chamber'].title()}</span>
           <span class="year-meta">{row['total']:,} events &middot; {start}&ndash;{end}{missing_badge}</span>
         </summary>
         <table>
@@ -545,7 +603,7 @@ def _details_html(row, open_attr):
           </tbody>
         </table>
         <p class="months-covered">
-          <a href="{blob_url}">View committee_changes_{congress}.json on GitHub</a>
+          <a href="{blob_url}">View {row['path'].name} on GitHub</a>
         </p>
       </details>"""
 
@@ -554,7 +612,7 @@ def _build_index_html(rows):
     total_events = sum(r["total"] for r in rows)
     newest, oldest = rows[0]["congress"], rows[-1]["congress"]
     oldest_year, _ = _year_span(oldest)
-    newest_row = rows[0]
+    newest_rows = [r for r in rows if r["congress"] == newest]
 
     details = "".join(
         _details_html(row, " open" if row["congress"] == newest else "")
@@ -565,21 +623,21 @@ def _build_index_html(rows):
     # Congress (the one the daily workflow keeps refreshing) came out of that
     # refresh with an unresolved bioguide_id, that's worth surfacing here
     # immediately, not just as a small badge several rows down.
-    current_congress_alert = (
+    current_congress_alert = "".join(
         f"""
     <div class="alert-banner">
-      &#9888; The {_ordinal(newest)} Congress has <strong>{newest_row['missing']}</strong>
+      &#9888; The {_ordinal(newest)} Congress ({r['chamber'].title()}) has <strong>{r['missing']}</strong>
       event(s) with no <code>bioguide_id</code> after the latest update. See the
-      {_ordinal(newest)} Congress row below, or run
+      {_ordinal(newest)} Congress &middot; {r['chamber'].title()} row below, or run
       <code>uv run python tools/review_server.py</code> to check and fix them.
     </div>"""
-        if newest_row["missing"] else ""
+        for r in newest_rows if r["missing"]
     )
 
     body = f"""
     <h2>Downloads</h2>
     <p class="intro">Each file is a flat JSON list of committee-change events (additions from
-      House resolutions, removals from Congressional Record resignation letters), one per
+      House resolutions, removals from Congressional Record resignation letters), one per chamber per
       Congress, spanning the {_ordinal(oldest)} through {_ordinal(newest)} Congresses
       ({oldest_year}&ndash;present). See the <a href="https://github.com/{REPO}#output">README</a>
       for the event schema, or explore the data interactively via Committees, Members, and
@@ -591,7 +649,7 @@ def _build_index_html(rows):
         <div class="stat-label">Committee Changes</div>
       </div>
       <div class="stat">
-        <div class="stat-value">{len(rows)}</div>
+        <div class="stat-value">{len({r["congress"] for r in rows})}</div>
         <div class="stat-label">Congresses</div>
       </div>
       <div class="stat">
@@ -624,10 +682,14 @@ def main():
     data_path = DATA_DIR / "site_data.json"
     data_path.write_text(json.dumps(site_data, separators=(",", ":")))
 
+    current = _build_current_data(events, site_data["committees"], site_data["members"])
+    current_path = DATA_DIR / "current.json"
+    current_path.write_text(json.dumps(current, separators=(",", ":")))
+
     total_events = sum(r["total"] for r in rows)
     print(
-        f"Wrote docs/index.html, docs/site.css, {data_path.relative_to(ROOT)} "
-        f"({len(rows)} Congresses, {total_events:,} events, "
+        f"Wrote docs/index.html, docs/site.css, docs/data/current.json, {data_path.relative_to(ROOT)} "
+        f"({len(rows)} files, {total_events:,} events, "
         f"{len(site_data['committees'])} committees, {len(site_data['members'])} members, "
         f"{data_path.stat().st_size // 1024} KB)"
     )

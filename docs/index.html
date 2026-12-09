@@ -16,6 +16,7 @@
 
     <nav class="sitenav">
       <a href="index.html" class="active">Downloads</a>
+      <a href="changes.html" class="">This Congress</a>
       <a href="committees.html" class="">Committees</a>
       <a href="members.html" class="">Members</a>
       <a href="dashboard.html" class="">Dashboard</a>
@@ -24,19 +25,25 @@
 
     <h2>Downloads</h2>
     <p class="intro">Each file is a flat JSON list of committee-change events (additions from
-      House resolutions, removals from Congressional Record resignation letters), one per
+      House resolutions, removals from Congressional Record resignation letters), one per chamber per
       Congress, spanning the 102nd through 119th Congresses
       (1991&ndash;present). See the <a href="https://github.com/dwillis/congress-committees#output">README</a>
       for the event schema, or explore the data interactively via Committees, Members, and
       Dashboard above.</p>
 
+    <div class="alert-banner">
+      &#9888; The 119th Congress (Senate) has <strong>1</strong>
+      event(s) with no <code>bioguide_id</code> after the latest update. See the
+      119th Congress &middot; Senate row below, or run
+      <code>uv run python tools/review_server.py</code> to check and fix them.
+    </div>
     <div class="stats" style="margin-bottom: 1.5rem;">
       <div class="stat">
         <div class="stat-value">16,536</div>
         <div class="stat-label">Committee Changes</div>
       </div>
       <div class="stat">
-        <div class="stat-value">19</div>
+        <div class="stat-value">18</div>
         <div class="stat-label">Congresses</div>
       </div>
       <div class="stat">
@@ -47,7 +54,7 @@
 
       <details open>
         <summary>
-          <span class="year">119th Congress</span>
+          <span class="year">119th Congress &middot; House</span>
           <span class="year-meta">892 events &middot; 2025&ndash;2027</span>
         </summary>
         <table>
@@ -67,7 +74,7 @@
       </details>
       <details open>
         <summary>
-          <span class="year">119th Congress</span>
+          <span class="year">119th Congress &middot; Senate</span>
           <span class="year-meta">442 events &middot; 2025&ndash;2027<span class="warn-badge">&#9888; 1 missing bioguide_id</span></span>
         </summary>
         <table>
@@ -82,12 +89,12 @@
           </tbody>
         </table>
         <p class="months-covered">
-          <a href="https://github.com/dwillis/congress-committees/blob/main/output/committee_changes_senate_119.json">View committee_changes_119.json on GitHub</a>
+          <a href="https://github.com/dwillis/congress-committees/blob/main/output/committee_changes_senate_119.json">View committee_changes_senate_119.json on GitHub</a>
         </p>
       </details>
       <details>
         <summary>
-          <span class="year">118th Congress</span>
+          <span class="year">118th Congress &middot; House</span>
           <span class="year-meta">905 events &middot; 2023&ndash;2025</span>
         </summary>
         <table>
@@ -107,7 +114,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">117th Congress</span>
+          <span class="year">117th Congress &middot; House</span>
           <span class="year-meta">908 events &middot; 2021&ndash;2023</span>
         </summary>
         <table>
@@ -127,7 +134,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">116th Congress</span>
+          <span class="year">116th Congress &middot; House</span>
           <span class="year-meta">875 events &middot; 2019&ndash;2021</span>
         </summary>
         <table>
@@ -147,7 +154,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">115th Congress</span>
+          <span class="year">115th Congress &middot; House</span>
           <span class="year-meta">868 events &middot; 2017&ndash;2019</span>
         </summary>
         <table>
@@ -167,7 +174,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">114th Congress</span>
+          <span class="year">114th Congress &middot; House</span>
           <span class="year-meta">812 events &middot; 2015&ndash;2017</span>
         </summary>
         <table>
@@ -187,7 +194,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">113th Congress</span>
+          <span class="year">113th Congress &middot; House</span>
           <span class="year-meta">862 events &middot; 2013&ndash;2015</span>
         </summary>
         <table>
@@ -207,7 +214,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">112th Congress</span>
+          <span class="year">112th Congress &middot; House</span>
           <span class="year-meta">833 events &middot; 2011&ndash;2013</span>
         </summary>
         <table>
@@ -227,7 +234,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">111th Congress</span>
+          <span class="year">111th Congress &middot; House</span>
           <span class="year-meta">935 events &middot; 2009&ndash;2011</span>
         </summary>
         <table>
@@ -247,7 +254,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">110th Congress</span>
+          <span class="year">110th Congress &middot; House</span>
           <span class="year-meta">974 events &middot; 2007&ndash;2009</span>
         </summary>
         <table>
@@ -267,7 +274,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">109th Congress</span>
+          <span class="year">109th Congress &middot; House</span>
           <span class="year-meta">922 events &middot; 2005&ndash;2007</span>
         </summary>
         <table>
@@ -287,7 +294,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">108th Congress</span>
+          <span class="year">108th Congress &middot; House</span>
           <span class="year-meta">963 events &middot; 2003&ndash;2005</span>
         </summary>
         <table>
@@ -307,7 +314,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">107th Congress</span>
+          <span class="year">107th Congress &middot; House</span>
           <span class="year-meta">950 events &middot; 2001&ndash;2003</span>
         </summary>
         <table>
@@ -327,7 +334,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">106th Congress</span>
+          <span class="year">106th Congress &middot; House</span>
           <span class="year-meta">876 events &middot; 1999&ndash;2001</span>
         </summary>
         <table>
@@ -347,7 +354,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">105th Congress</span>
+          <span class="year">105th Congress &middot; House</span>
           <span class="year-meta">922 events &middot; 1997&ndash;1999</span>
         </summary>
         <table>
@@ -367,7 +374,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">104th Congress</span>
+          <span class="year">104th Congress &middot; House</span>
           <span class="year-meta">845 events &middot; 1995&ndash;1997</span>
         </summary>
         <table>
@@ -387,7 +394,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">103rd Congress</span>
+          <span class="year">103rd Congress &middot; House</span>
           <span class="year-meta">883 events &middot; 1993&ndash;1995</span>
         </summary>
         <table>
@@ -407,7 +414,7 @@
       </details>
       <details>
         <summary>
-          <span class="year">102nd Congress</span>
+          <span class="year">102nd Congress &middot; House</span>
           <span class="year-meta">869 events &middot; 1991&ndash;1993</span>
         </summary>
         <table>
